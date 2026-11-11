@@ -20,6 +20,45 @@ Four complementary benchmarks evaluate the Jacobian-Free Newton–Krylov (JFNK) 
 
 ---
 
+## Solver Configurations: Scaling Policies & Physics Preconditioners
+
+Each benchmark systematically evaluates 7 solver configurations combining **JVP evaluation**, **Scale Policy**, and **Physics Preconditioning**.
+
+### 1. Scaling Policy (`ScalePolicy`)
+In TRT, radiation energy density $E \sim a T^4$ and material temperature $T$ differ by orders of magnitude (e.g., $E \sim 10^{16}$ vs. $T \sim 10^4$ in stiff regimes). In unscaled Newton-Krylov, the residual norm is dominated by $E$, leaving $T$ corrections unconstrained.
+- **`none`**: Identity scaling ($S = I, R = I$). Newton updates and GMRES residuals operate directly in raw physical units.
+- **`global / state`**: Two-block frozen state and residual equilibration:
+  $$x = S y, \quad \hat{F}(y) = R^{-1} F(S y), \quad S = \text{diag}(S_E I, S_T I)$$
+  $$S_E = \max\left(E_{\text{ref}}, \|E\|_\infty, \text{floor}\right), \qquad S_T = \max\left(T_{\text{ref}}, \|T\|_\infty, \text{floor}\right)$$
+  The scaled Jacobian $\hat{J} = R^{-1} J S$ operates on dimensionless variables $y \sim \mathcal{O}(1)$. GMRES minimizes the relative residual across both physics fields. Preconditioners receive physical vectors $v_{\text{phys}} = R v$, solve in physical units, and return scaled updates $\Delta y = S^{-1} \Delta u_{\text{phys}}$.
+
+### 2. Physics Preconditioners
+The discrete TRT Jacobian block structure is:
+$$J = \begin{pmatrix} A & B \\ C & D_m \end{pmatrix} = \begin{pmatrix} I + \Delta t c \sigma_a + \Delta t (-\mathcal{L}_E) & \Delta t \frac{\partial}{\partial T}[-c \sigma_a(E - a T^4)] \\ -\Delta t c \sigma_a & c_v - \Delta t \frac{\partial}{\partial T}[c \sigma_a(E - a T^4)] \end{pmatrix}$$
+where $A = \text{diag}(a) + \Delta t (-\mathcal{L}_E)$ contains spatial diffusion $-\mathcal{L}_E$, and $B = \text{diag}(b), C = \text{diag}(c), D_m = \text{diag}(d)$ are cell-local diagonals.
+
+- **`none` ($P = I$)**: Unpreconditioned GMRES. Fails whenever optical thickness $\tau = \sigma_a \Delta x \gg 1$ or condition number $\kappa(J) > 10^6$.
+- **`block diagonal` (`local-block`)**: Inverts the cell-local $2 \times 2$ matter-radiation coupling point-wise in $\mathcal{O}(N)$ operations, ignoring spatial diffusion:
+  $$P_{\text{BD}}^{-1} \begin{pmatrix} r_E \\ r_T \end{pmatrix} = \begin{pmatrix} \frac{d}{ad - bc} r_E - \frac{b}{ad - bc} r_T \\ -\frac{c}{ad - bc} r_E + \frac{a}{ad - bc} r_T \end{pmatrix}$$
+  *Role*: Analytically removes the stiff local absorption/emission timescale $\tau_{\text{relax}} \sim (\sigma_a c)^{-1}$. Clusters coupling eigenvalues around 1.
+- **`Schur-AMG` (`schur`)**: Exact block LDU factorization eliminating the material temperature perturbation analytically:
+  $$\delta T = D_m^{-1} (r_T - C \delta E)$$
+  Substituting into the radiation block yields the reduced **Schur complement diffusion-reaction operator**:
+  $$S = A - B D_m^{-1} C = \text{diag}\left(a - \frac{bc}{d}\right) + \Delta t (-\mathcal{L}_E)$$
+  where the effective absorption coefficient $a - \frac{bc}{d} > 0$ is strictly positive. $S$ is inverted directly via sparse Cholesky/LU (or algebraic multigrid AMG in multidimensional settings), followed by diagonal back-substitution for $\delta T$.
+  *Role*: Simultaneously inverts stiff radiation-matter exchange **and** stiff spatial diffusion, achieving mesh-independent convergence (2 to 7 GMRES iterations/step).
+
+### 3. Summary of the 7 Configurations
+1. **`FD`**: Finite Difference JVP ($\frac{F(u+\epsilon v) - F(u)}{\epsilon}$), No scaling, No preconditioner. Baseline; expensive and prone to truncation breakdown.
+2. **`AD`**: Automatic Differentiation JVP (exact JAX JVP), No scaling, No preconditioner. Machine-precision derivatives; $1.5\times - 3.5\times$ faster per action than FD.
+3. **`S-FD`**: Finite Difference JVP, State scaling, No preconditioner. Equilibrates dimensional norms before difference quotient evaluation.
+4. **`S-AD`**: Automatic Differentiation JVP, State scaling, No preconditioner. Exact directional derivatives in balanced Krylov metric.
+5. **`AD-BD`**: Automatic Differentiation JVP, No scaling, Local Block-Diagonal preconditioner. Pre-inverts point-wise emission/absorption in $\mathcal{O}(N)$ work.
+6. **`S-AD-BD`**: Automatic Differentiation JVP, State scaling, Local Block-Diagonal preconditioner. Combines dimensional norm balance with local thermal pre-inversion.
+7. **`S-AD-Schur`**: Automatic Differentiation JVP, State scaling, Schur complement preconditioner. Optimal physics preconditioning; eliminates stiff local coupling and inverts diffusion.
+
+---
+
 ## 1. Perturbed Su-Olson Benchmark ($m = 3 + \delta, \delta = 0.01$)
 
 ### Theory
@@ -147,3 +186,4 @@ with $x_0 = 0.5, s = 0.06, w = 0.10$. Guarantees strict positivity, $C^\infty$ s
   ```bash
   PYTHONPATH=src /scratch/marcopas/.venv/bin/python3 scripts/compare_stiff_methods.py --nx 128 --steps 100 --dt 1e-5
   ```
+

@@ -13,6 +13,11 @@ from .nonequilibrium_marshak import (
     NonequilibriumMarshakConfig,
     NonequilibriumMarshakProblem1D,
 )
+from .mmd import (
+    MMDConfig,
+    MMDProblem1D,
+    SymbolicMMD,
+)
 
 __all__ = [
     "GhoshSlabAnalyticBenchmark",
@@ -29,5 +34,8 @@ __all__ = [
     "PerturbedSuOlsonProblem1D",
     "NonequilibriumMarshakConfig",
     "NonequilibriumMarshakProblem1D",
+    "MMDConfig",
+    "MMDProblem1D",
+    "SymbolicMMD",
 ]
 
