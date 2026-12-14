@@ -17,7 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.8"]
-test = ["pytest>=8"]
+test = ["pytest>=8", "sympy>=1.12"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -46,3 +46,7 @@ paper/
 output_old/
 *.npz
 *.gif
+
+
+# Antigravity
+GEMINI.md

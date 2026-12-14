@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark 7 JFNK Solver Variants on 1D Two-Temperature Non-Equilibrium Marshak Wave Problem.
+"""Benchmark 8 JFNK Solver Variants on 1D Two-Temperature Non-Equilibrium Marshak Wave Problem.
 
 Grid: 128 points, 100 time steps.
 Compares:
@@ -9,7 +9,8 @@ Compares:
 4. S-AD: automatic differentiation, scaling=global/state, prec=none
 5. AD-BD: automatic differentiation, scaling=none, prec=block diagonal
 6. S-AD-BD: automatic differentiation, scaling=global/state, prec=block diagonal
-7. S-AD-Schur: automatic differentiation, scaling=global/state, prec=Schur-AMG
+7. S-AD-SPLU: automatic differentiation, scaling=global/state, prec=Schur-SPLU
+8. S-AD-AMG: automatic differentiation, scaling=global/state, prec=Schur-AMG
 
 Measures pure Solver Time inside newton_krylov with asynchronous device synchronization.
 Saves 4-panel figures for each method to results/marshak/marshak_comparison_<LABEL>.png
@@ -95,13 +96,31 @@ METHOD_CONFIGS = [
         "prec_desc": "block diagonal",
     },
     {
-        "label": "S-AD-Schur",
+        "label": "S-AD-spluSchur",
         "jvp": "ad",
         "scale": "state",
-        "prec": "schur",
+        "prec": "schur-splu",
         "jvp_desc": "automatic differentiation",
         "scale_desc": "global/local",
-        "prec_desc": "Schur-AMG",
+        "prec_desc": "spluSchur",
+    },
+    {
+        "label": "S-AD-AMGSchur",
+        "jvp": "ad",
+        "scale": "state",
+        "prec": "schur-amg",
+        "jvp_desc": "automatic differentiation",
+        "scale_desc": "global/local",
+        "prec_desc": "AMGSchur",
+    },
+    {
+        "label": "S-AD-chebSchur",
+        "jvp": "ad",
+        "scale": "state",
+        "prec": "schur-cheb",
+        "jvp_desc": "automatic differentiation",
+        "scale_desc": "global/local",
+        "prec_desc": "chebSchur",
     },
 ]
 
@@ -314,9 +333,9 @@ def main():
     print(f"Parameters: T_cold={cfg.cold}, T_bath={cfg.bath}, sigma0={cfg.sigma0}, opacity_exponent={cfg.exponent}")
     print("=" * 100)
 
-    # First, run S-AD-Schur to act as the baseline reference solution
-    print("\n---> Running [S-AD-Schur] (Reference & Variant): JVP=ad, Scaling=state, Prec=schur")
-    schur_cfg = [c for c in METHOD_CONFIGS if c["label"] == "S-AD-Schur"][0]
+    # First, run S-AD-spluSchur to act as the baseline reference solution
+    print("\n---> Running [S-AD-spluSchur] (Reference & Variant): JVP=ad, Scaling=state, Prec=schur-splu")
+    schur_cfg = [c for c in METHOD_CONFIGS if c["label"] == "S-AD-spluSchur"][0]
     ref_res = run_single_method(problem, schur_cfg, args.steps, args.dt)
     print(
         f"      Status: {ref_res['status']} | Steps: {ref_res['steps']} | "
@@ -328,7 +347,7 @@ def main():
 
     for m_cfg in METHOD_CONFIGS:
         lbl = m_cfg["label"]
-        if lbl == "S-AD-Schur":
+        if lbl == "S-AD-spluSchur":
             res = ref_res.copy()
             res["err_E"] = 0.0
             res["err_T"] = 0.0
