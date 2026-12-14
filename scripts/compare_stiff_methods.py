@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Benchmark comparison of solver variants across JVP, Scaling, and Preconditioning for Stiff TRT MMS.
 
-Evaluates 7 solver configurations on the multiscale stiff MMS problem (128 grid points, 100 iterations/steps):
-1. FD:         JVP=finite-difference, Scale=none,  Prec=none
-2. AD:         JVP=automatic-diff,    Scale=none,  Prec=none
-3. S-FD:       JVP=finite-difference, Scale=state, Prec=none
-4. S-AD:       JVP=automatic-diff,    Scale=state, Prec=none
-5. AD-BD:      JVP=automatic-diff,    Scale=none,  Prec=block-diagonal (local-block)
-6. S-AD-BD:    JVP=automatic-diff,    Scale=state, Prec=block-diagonal (local-block)
-7. S-AD-Schur: JVP=automatic-diff,    Scale=state, Prec=Schur-complement (Schur-AMG)
+Evaluates 8 solver configurations on the multiscale stiff MMS problem (128 grid points, 100 iterations/steps):
+1. FD:        JVP=finite-difference, Scale=none,  Prec=none
+2. AD:        JVP=automatic-diff,    Scale=none,  Prec=none
+3. S-FD:      JVP=finite-difference, Scale=state, Prec=none
+4. S-AD:      JVP=automatic-diff,    Scale=state, Prec=none
+5. AD-BD:     JVP=automatic-diff,    Scale=none,  Prec=block-diagonal (local-block)
+6. S-AD-BD:   JVP=automatic-diff,    Scale=state, Prec=block-diagonal (local-block)
+7. S-AD-SPLU: JVP=automatic-diff,    Scale=state, Prec=Schur-complement (sparse LU)
+8. S-AD-AMG:  JVP=automatic-diff,    Scale=state, Prec=Schur-complement (PyAMG V-cycle)
 
 Measures wall-clock time, iteration counts, relative errors, and generates 4-panel comparison plots
 named `mms_stiff_comparison_<LABEL>.png` for each configuration.
@@ -100,14 +101,34 @@ METHOD_SPECS = [
         "desc": "Scaled AD JVP, block-diagonal preconditioner",
     },
     {
-        "label": "S-AD-Schur",
+        "label": "S-AD-spluSchur",
         "jvp_mode": "ad",
         "scale_mode": "state",
-        "prec_kind": "schur",
+        "prec_kind": "schur-splu",
         "table_jvp": "automatic differentiation",
         "table_scale": "global/local",
-        "table_prec": "Schur-AMG",
-        "desc": "Scaled AD JVP, Schur-complement preconditioner",
+        "table_prec": "spluSchur",
+        "desc": "Scaled AD JVP, Schur-complement preconditioner (splu)",
+    },
+    {
+        "label": "S-AD-AMGSchur",
+        "jvp_mode": "ad",
+        "scale_mode": "state",
+        "prec_kind": "schur-amg",
+        "table_jvp": "automatic differentiation",
+        "table_scale": "global/local",
+        "table_prec": "AMGSchur",
+        "desc": "Scaled AD JVP, Schur-complement preconditioner (PyAMG)",
+    },
+    {
+        "label": "S-AD-chebSchur",
+        "jvp_mode": "ad",
+        "scale_mode": "state",
+        "prec_kind": "schur-cheb",
+        "table_jvp": "automatic differentiation",
+        "table_scale": "global/local",
+        "table_prec": "chebSchur",
+        "desc": "Scaled AD JVP, Schur-complement preconditioner (Chebyshev)",
     },
 ]
 

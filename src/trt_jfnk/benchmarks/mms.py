@@ -257,7 +257,7 @@ class MMSProblem1D:
                     sol_y = (-c * x + a * y) / determinant
                     return jnp.concatenate((sol_x, sol_y))
 
-            elif kind == "schur":
+            elif kind.lower() in ("schur", "schur-splu", "splu", "spluschur", "schur-spluschur"):
                 a_np, b_np, c_np, d_np = map(np.asarray, (a, b, c, d))
                 if np.any(np.abs(d_np) < 1e-20):
                     raise RuntimeError("singular material block in Schur complement")
@@ -273,6 +273,65 @@ class MMSProblem1D:
                     rhs_e = x - (b_np / d_np) * y
                     e = factor.solve(rhs_e)
                     # Backsubstitute: t = (y - c*e) / d
+                    t = (y - c_np * e) / d_np
+                    return jnp.asarray(np.concatenate((e, t)))
+
+            elif kind.lower() in ("schur-amg", "amg", "amgschur", "schur-amgschur"):
+                import pyamg
+
+                a_np, b_np, c_np, d_np = map(np.asarray, (a, b, c, d))
+                if np.any(np.abs(d_np) < 1e-20):
+                    raise RuntimeError("singular material block in Schur complement")
+
+                S = (
+                    (diags(a_np - b_np * c_np / d_np) + dt * self.negative_diffusion_matrix(u))
+                    .tocsr()
+                    .astype(np.float64)
+                )
+                ml = pyamg.smoothed_aggregation_solver(S, max_coarse=10)
+                amg_prec = ml.aspreconditioner(cycle="V")
+
+                def physical(v):
+                    v_np = np.asarray(v, dtype=np.float64)
+                    x, y = v_np[: self.nx], v_np[self.nx :]
+                    rhs_e = np.asarray(x - (b_np / d_np) * y, dtype=np.float64)
+                    e = amg_prec @ rhs_e
+                    t = (y - c_np * e) / d_np
+                    return jnp.asarray(np.concatenate((e, t)))
+
+            elif kind.lower() in (
+                "schur-cheb",
+                "cheb",
+                "chebschur",
+                "schur-chebschur",
+                "chebyshev",
+                "schur-chebyshev",
+            ):
+                from trt_jfnk.solvers.block_preconditioners import (
+                    apply_chebyshev_schur,
+                    chebyshev_interval_coeffs,
+                )
+
+                a_np, b_np, c_np, d_np = map(np.asarray, (a, b, c, d))
+                if np.any(np.abs(d_np) < 1e-20):
+                    raise RuntimeError("singular material block in Schur complement")
+
+                S_csr = (
+                    (diags(a_np - b_np * c_np / d_np) + dt * self.negative_diffusion_matrix(u))
+                    .tocsr()
+                    .astype(np.float64)
+                )
+                S_diag = S_csr.diagonal()
+                row_sum = np.asarray(np.abs(S_csr).sum(axis=1)).ravel() - np.abs(S_diag)
+                gershgorin_lo = np.min((S_diag - row_sum) / S_diag)
+                lambda_lo = max(1e-3, float(gershgorin_lo))
+                coeffs = chebyshev_interval_coeffs(K=6, lambda_lo=lambda_lo, lambda_hi=2.0)
+
+                def physical(v):
+                    v_np = np.asarray(v, dtype=np.float64)
+                    x, y = v_np[: self.nx], v_np[self.nx :]
+                    rhs_e = np.asarray(x - (b_np / d_np) * y, dtype=np.float64)
+                    e = apply_chebyshev_schur(rhs_e, S_csr, S_diag, coeffs)
                     t = (y - c_np * e) / d_np
                     return jnp.asarray(np.concatenate((e, t)))
 

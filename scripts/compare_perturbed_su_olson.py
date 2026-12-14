@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Benchmark comparison of solver variants across JVP, Scaling, and Preconditioning for Perturbed Su-Olson TRT.
 
-Evaluates 7 solver configurations on the non-linear Perturbed Su-Olson problem (m = 3 + delta, delta = 0.01):
+Evaluates 8 solver configurations on the non-linear Perturbed Su-Olson problem (m = 3 + delta, delta = 0.01):
 1. FD:         JVP=finite-difference, Scale=none,  Prec=none
 2. AD:         JVP=automatic-diff,    Scale=none,  Prec=none
 3. S-FD:       JVP=finite-difference, Scale=state, Prec=none
 4. S-AD:       JVP=automatic-diff,    Scale=state, Prec=none
 5. AD-BD:      JVP=automatic-diff,    Scale=none,  Prec=block-diagonal (local-block)
 6. S-AD-BD:    JVP=automatic-diff,    Scale=state, Prec=block-diagonal (local-block)
-7. S-AD-Schur: JVP=automatic-diff,    Scale=state, Prec=Schur-complement (Schur-AMG)
+7. S-AD-SPLU:  JVP=automatic-diff,    Scale=state, Prec=Schur-complement (sparse LU)
+8. S-AD-AMG:   JVP=automatic-diff,    Scale=state, Prec=Schur-complement (PyAMG V-cycle)
 
 Compares the non-linear perturbed fields (m=3.01) against the linear unperturbed Su-Olson base state (m=3.00),
 measures pure solver time (time inside newton_krylov), CPU time, Krylov iterations, and generates 4-panel
@@ -104,14 +105,34 @@ METHOD_SPECS = [
         "desc": "Scaled AD JVP, block-diagonal preconditioner",
     },
     {
-        "label": "S-AD-Schur",
+        "label": "S-AD-spluSchur",
         "jvp_mode": "ad",
         "scale_mode": "state",
-        "prec_kind": "schur",
+        "prec_kind": "schur-splu",
         "table_jvp": "automatic differentiation",
         "table_scale": "global/local",
-        "table_prec": "Schur-AMG",
-        "desc": "Scaled AD JVP, Schur-complement preconditioner",
+        "table_prec": "spluSchur",
+        "desc": "Scaled AD JVP, Schur-complement preconditioner (sparse LU)",
+    },
+    {
+        "label": "S-AD-AMGSchur",
+        "jvp_mode": "ad",
+        "scale_mode": "state",
+        "prec_kind": "schur-amg",
+        "table_jvp": "automatic differentiation",
+        "table_scale": "global/local",
+        "table_prec": "AMGSchur",
+        "desc": "Scaled AD JVP, Schur-complement preconditioner (PyAMG)",
+    },
+    {
+        "label": "S-AD-chebSchur",
+        "jvp_mode": "ad",
+        "scale_mode": "state",
+        "prec_kind": "schur-cheb",
+        "table_jvp": "automatic differentiation",
+        "table_scale": "global/local",
+        "table_prec": "chebSchur",
+        "desc": "Scaled AD JVP, Schur-complement preconditioner (Chebyshev)",
     },
 ]
 
